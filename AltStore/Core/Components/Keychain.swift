@@ -160,7 +160,8 @@ public class Keychain
 
         if !keepAnisetteData {
             self.adiPb = nil
-            debugLog("[Keychain] Cleared Anisette ADI data (adiPb).")
+            self.identifier = nil
+            debugLog("[Keychain] Cleared Anisette ADI data (adiPb, identifier).")
         } else {
             debugLog("[Keychain] Preserved Anisette ADI data (adiPb).")
         }

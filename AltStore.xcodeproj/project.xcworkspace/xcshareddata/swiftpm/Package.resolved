@@ -4,10 +4,10 @@
     {
       "identity" : "anisettekit",
       "kind" : "remoteSourceControl",
-      "location" : "https://github.com/mahee96/AnisetteKit.git",
+      "location" : "https://github.com/CandyIsaChad/AnisetteKit.git",
       "state" : {
         "branch" : "main",
-        "revision" : "db8b41022697b6c19be8a5f01a1ce834145a2a26"
+        "revision" : "a3cc2570dfd95c62f13f256dae60f64be99d58cf"
       }
     },
     {
