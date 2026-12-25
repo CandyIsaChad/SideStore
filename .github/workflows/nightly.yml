@@ -61,10 +61,14 @@ jobs:
 
       - name: Install ldid and xcbeautify shim
         run: |
-          curl -fsSL https://github.com/ProcursusTeam/ldid/releases/download/v2.1.5-procursus8/ldid_macosx_x86_64 -o /usr/local/bin/ldid
-          chmod +x /usr/local/bin/ldid
-          printf '#!/bin/sh\nexec cat\n' > /usr/local/bin/xcbeautify
-          chmod +x /usr/local/bin/xcbeautify
+          mkdir -p "$RUNNER_TEMP/bin"
+          curl -fsSL https://github.com/ProcursusTeam/ldid/releases/download/v2.1.5-procursus8/ldid_macosx_x86_64 -o "$RUNNER_TEMP/bin/ldid"
+          chmod +x "$RUNNER_TEMP/bin/ldid"
+          if ! command -v xcbeautify >/dev/null 2>&1; then
+            printf '#!/bin/sh\nexec cat\n' > "$RUNNER_TEMP/bin/xcbeautify"
+            chmod +x "$RUNNER_TEMP/bin/xcbeautify"
+          fi
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
         if: steps.build_gate.outputs.should_skip != 'true'
 
       # --------------------------------------------------
