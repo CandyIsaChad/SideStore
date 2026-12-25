@@ -39,7 +39,7 @@ enum AnisetteProvider {
         let identifier = await AnisetteConfigManager.shared.resolveDeviceIdentifier()
         let headers = await AnisetteConfigManager.shared.makeRequestHeaders()
 
-        func attempt(existingAdiBlob: Data?) async throws -> (ALTAnisetteData, Data?) {
+        func attempt(identifier: UUID, existingAdiBlob: Data?) async throws -> (ALTAnisetteData, Data?) {
             try await provider.fetchAnisetteDataWithFailover(
                 servers: UserDefaults.standard.disableAnisetteRotation ? [servers[startIndex]] : servers,
                 startIndex: startIndex,
@@ -71,19 +71,23 @@ enum AnisetteProvider {
 
         do {
             let existingBlob = AnisetteConfigManager.shared.anisetteAdiBlob.flatMap { Data(base64Encoded: $0) }
-            let (anisetteData, newAdiBlob) = try await attempt(existingAdiBlob: existingBlob)
+            let (anisetteData, newAdiBlob) = try await attempt(identifier: identifier, existingAdiBlob: existingBlob)
             if let freshBlob = newAdiBlob {
                 AnisetteConfigManager.shared.anisetteAdiBlob = freshBlob.base64EncodedString()
             }
+            debugLog("[AnisetteProvider] Using deviceID=\(anisetteData.deviceID), rinfo=\(anisetteData.routingInfo)")
             return anisetteData
         } catch {
             guard AnisetteConfigManager.shared.anisetteAdiBlob != nil else { throw error }
-            debugLog("[AnisetteProvider] Anisette fetch failed (\(error.localizedDescription)); clearing stored adi.pb and retrying once...")
+            debugLog("[AnisetteProvider] Anisette fetch failed (\(error.localizedDescription)); clearing stored adi.pb & identifier and retrying once...")
             AnisetteConfigManager.shared.anisetteAdiBlob = nil
-            let (anisetteData, newAdiBlob) = try await attempt(existingAdiBlob: nil)
+            AnisetteConfigManager.shared.anisetteIdentifier = nil
+            let freshIdentifier = await AnisetteConfigManager.shared.resolveDeviceIdentifier()
+            let (anisetteData, newAdiBlob) = try await attempt(identifier: freshIdentifier, existingAdiBlob: nil)
             if let freshBlob = newAdiBlob {
                 AnisetteConfigManager.shared.anisetteAdiBlob = freshBlob.base64EncodedString()
             }
+            debugLog("[AnisetteProvider] Using deviceID=\(anisetteData.deviceID), rinfo=\(anisetteData.routingInfo)")
             return anisetteData
         }
     }
