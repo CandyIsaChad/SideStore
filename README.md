@@ -1,3 +1,24 @@
+## Patched Fork — Dec 2026 Apple Account Sign-In Fixes
+
+> **Standalone IPA:** [SideStore.ipa (`nightly`)](https://github.com/CandyIsaChad/SideStore/releases/download/nightly/SideStore.ipa) · **Bundled LiveContainer + SideStore:** [LiveContainer+SideStore.ipa (`nightly`)](https://github.com/CandyIsaChad/LiveContainer/releases/download/nightly/LiveContainer%2BSideStore.ipa)
+
+This fork of `LiveContainer/SideStore` (`LiveContainerSupport` branch) fixes the December 2026 `-20970` and `-29004` Apple Account sign-in failures (confirmed working on device with LiveContainer + SideStore):
+
+### What this fork fixes
+- **Automatic `-29004` identity rotation (`SignInOperation.swift`):** retries up to 40 times when Apple returns `-29004` ("Possible environment mismatch") before 2FA/repair begins, clearing `adiPb`, `identifier`, and `AnisetteDataManager` cache between tries. (Apple started rejecting ~11/12 newly provisioned identities around Dec 21–26, 2026; verified login rotated past 19 rejections and succeeded on #20 in ~69 seconds.)
+- **Rotate `identifier` on reset/retry (`Keychain.swift`, `AnisetteProvider.swift`):** `clearSignInInfo(keepAnisetteData: false)` ("Reset adi.pb") and the one-shot retry in `AnisetteProvider` now clear `Keychain.shared.identifier` as well as `adiPb`, instead of reusing the same device UUID forever.
+- **Logs active `deviceID` and `routingInfo` (`AnisetteProvider.swift`):** logs `[AnisetteProvider] Using deviceID=..., rinfo=...` for easier troubleshooting.
+- **Client-info sanitization & ODA fallback (`AnisetteConfigManager.swift`, `AnisetteProvider.swift`):** rewrites `<macOS;` -> `<Mac OS X;`, falls back from On-Device Anisette to remote servers on failure, retries once on fetch error with fresh state, and sets `resolvedXcodeVersion()` fallback to `27.0 (27A5218g)` (based on [SideStore#1809](https://github.com/SideStore/SideStore/pull/1809)).
+- **Patched auth & provisioning dependencies:** points `Dependencies/SideSign` to [`CandyIsaChad/SideSign`](https://github.com/CandyIsaChad/SideSign) and `Package.resolved` to [`CandyIsaChad/AnisetteKit`](https://github.com/CandyIsaChad/AnisetteKit), adding the Dec 25 `-20970` app-name headers (`capp`, `X-Apple-Client-App-Name`, `X-Apple-I-Client-Bundle-Id`), Base64 V3 `identifier` encoding (`SideStore#1778`), and `isideload`-aligned provisioning/auth headers.
+
+### Related upstream references
+[SideStore#1778](https://github.com/SideStore/SideStore/issues/1778) · [SideStore#1809](https://github.com/SideStore/SideStore/pull/1809) · [AltSign#68](https://github.com/rileytestut/AltSign/pull/68) · [AltStore#1920](https://github.com/altstoreio/AltStore/pull/1920) · [Cartouche#603](https://github.com/cartouche-app/Cartouche/issues/603) · [SideInstaller v2.7.1](https://github.com/FrizzleM/SideInstaller/releases/tag/v2.7.1) · [Sank6#36](https://github.com/Sank6/iCloud-Keychain-for-Linux/issues/36)
+
+### Build branch note
+`nightly` releases on this fork are built from the `build-intel` branch (`macos-15-intel`, prebuilt `ldid` + existing `xcbeautify`) because hosted macOS arm64 runners were hitting 15-minute queue timeouts.
+
+---
+
 # SideStore
 
 > SideStore is an *untethered, community driven* alternative app store for non-jailbroken iOS devices 
