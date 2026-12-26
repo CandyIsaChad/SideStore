@@ -142,33 +142,84 @@ final class SignInOperation: BaseStandaloneOperation<StandaloneOperationContext,
         }
     }
     
+    private static let maxAnisetteIdentityRetries = 40
+
+    private static func isEnvironmentMismatchError(_ error: Error) -> Bool {
+        if case SideSign.ServerError.underlyingError(code: -29004, _) = error {
+            return true
+        }
+        return (error as NSError).code == -29004
+    }
+
+    private final class SendableFlag: @unchecked Sendable {
+        private let lock = NSLock()
+        private var flag = false
+        func setTrue() {
+            lock.lock()
+            defer { lock.unlock() }
+            flag = true
+        }
+        func get() -> Bool {
+            lock.lock()
+            defer { lock.unlock() }
+            return flag
+        }
+    }
+
     private func signIn(appleID: String, password: String) async throws -> (ALTAccount, ALTAppleAPISession) {
         self.appleIDEmailAddress = appleID
-        
-        let anisetteData = try await self.getAnisetteData()
         let handler = self.signInHandler
-        
         let xcodeVersion = await AnisetteConfigManager.shared.resolvedXcodeVersion()
 
-        let (account, session) = try await AuthManager.shared.signIn(
-            appleID: appleID,
-            password: password,
-            anisetteData: anisetteData,
-            xcodeVersion: xcodeVersion,
-            accountRepairHandler: { url, message in
-                await handler.accountRepair(url: url, message: message)
-            },
-            verificationHandler: { request in
-                try await handler.verificationCode(for: request)
+        for attempt in 0...Self.maxAnisetteIdentityRetries {
+            if self.isCancelled || Task.isCancelled {
+                throw OperationError.cancelled
             }
-        )
-        
-        AuthManager.shared.adsid = session.dsid
-        AuthManager.shared.xcodeToken = session.authToken
-        AuthManager.shared.currentAppleID = appleID
-        AuthManager.shared.password = password
-        
-        return (account, session)
+
+            let anisetteData = try await self.getAnisetteData()
+            let didPrompt2FA = SendableFlag()
+
+            do {
+                let (account, session) = try await AuthManager.shared.signIn(
+                    appleID: appleID,
+                    password: password,
+                    anisetteData: anisetteData,
+                    xcodeVersion: xcodeVersion,
+                    accountRepairHandler: { url, message in
+                        didPrompt2FA.setTrue()
+                        return await handler.accountRepair(url: url, message: message)
+                    },
+                    verificationHandler: { request in
+                        didPrompt2FA.setTrue()
+                        return try await handler.verificationCode(for: request)
+                    }
+                )
+
+                AuthManager.shared.adsid = session.dsid
+                AuthManager.shared.xcodeToken = session.authToken
+                AuthManager.shared.currentAppleID = appleID
+                AuthManager.shared.password = password
+
+                return (account, session)
+            } catch {
+                guard Self.isEnvironmentMismatchError(error),
+                      !didPrompt2FA.get(),
+                      !self.isCancelled,
+                      !Task.isCancelled,
+                      attempt < Self.maxAnisetteIdentityRetries
+                else {
+                    throw error
+                }
+
+                self.debugLog("[SignInOperation] Apple rejected Anisette identity with -29004 (attempt \(attempt + 1)/\(Self.maxAnisetteIdentityRetries)); rotating identifier & adi.pb and retrying...")
+                AnisetteConfigManager.shared.anisetteAdiBlob = nil
+                AnisetteConfigManager.shared.anisetteIdentifier = nil
+                AnisetteDataManager.shared.clearCache()
+                try await Task.sleep(nanoseconds: 250_000_000)
+            }
+        }
+
+        throw OperationError.cancelled
     }
 
 
